@@ -30,7 +30,7 @@ return [
     'nav_gallery' => 'Gallery',
     'nav_rent_car' => 'Rent Car',
     'nav_contact' => 'Contact',
-    'primary_cta_text' => 'Book a Taxi',
+    'primary_cta_text' => 'Book Here',
 
     // Footer
     'footer_about_text' => 'Safe, clean and reliable rides across Kigali, with vetted drivers and every trip tracked.',
@@ -510,8 +510,7 @@ return [
     'home_rates_cta' => 'Book in the app',
     'home_rates_empty' => 'Ride rates are not available right now. Please check back soon.',
     'home_intercity_tagline' => 'Intercity travel',
-    'home_intercity_title' => 'Book Your Seat, Travel Upcountry',
-    'home_intercity_lead' => 'Fixed route, fixed price, one seat held the moment you pay - confirmed instantly by SMS.',
+    'home_intercity_title' => 'Book, Travel Upcountry',
 
     // Car Rental section (assets/js/home-car-rental.js) - category/mode
     // rate cards built client-side, read from window.SAFELINE_I18N via
@@ -542,6 +541,10 @@ return [
     'car_rental_err_code_missing_fields' => 'Please fill in your name and phone number.',
     'car_rental_err_code_duplicate_submission' => 'This request was already submitted a moment ago - check for your confirmation before trying again.',
     'car_rental_err_code_payment_failed' => 'The payment failed, so your rental was not confirmed. Please try again.',
+    'car_rental_err_code_saturday_unavailable' => 'Car rental is not available on Saturdays - please choose a different pickup date.',
+    'car_rental_err_code_vehicle_unavailable' => 'This car was just taken by someone else - please choose another one.',
+    'car_rental_saturday_unavailable' => 'Car rental is not available on Saturdays - please choose a different pickup date.',
+    'car_rental_none_available' => 'No vehicles are available for rental right now - please check back soon.',
     'car_rental_view_more' => 'View All Rentals',
     'car_rental_page_title' => 'Car Rental',
     'car_rental_all_meta_description' => 'Every car available to rent from SafeLine in Kigali - self-drive or with a driver, by the hour, day, week or month.',
@@ -594,7 +597,7 @@ return [
     'ic_badge_available' => 'Intercity seat available now',
     'ic_seats_left_one' => '1 seat left',
     'ic_seats_left_many' => '{n} seats left',
-    'ic_btn_book_seat' => 'Book Seat',
+    'ic_btn_book_seat' => 'Book Here',
     'ic_btn_book_this_seat' => 'Book This Seat',
     'ic_btn_see_all_trips' => 'See All Trips',
     'ic_departs' => 'Departs {when}',
@@ -655,6 +658,18 @@ return [
     'ic_payment_phone_help' => 'Usually the same number, unless someone else is paying for this seat',
     'ic_btn_view_car' => 'View Car',
     'ic_gallery_close' => 'Close gallery',
+
+    // Fixed-schedule search widget (origin/destination/date -> time)
+    'ic_search_title' => 'Book an intercity seat',
+    'ic_search_choose_origin' => 'Choose origin',
+    'ic_search_choose_destination' => 'Choose destination',
+    'ic_search_date_label' => 'Travel date',
+    'ic_search_btn' => 'Search',
+    'ic_search_fill_all' => 'Please choose an origin, destination and date.',
+    'ic_search_loading' => 'Checking available departures...',
+    'ic_search_no_departures' => 'No departures on this day - try another date.',
+    'ic_search_sold_out' => 'This trip is fully booked - no seats left on this day. Try another date.',
+    'ic_search_coming_soon' => 'This trip is coming soon - check back later.',
     'ic_gallery_prev' => 'Previous photo',
     'ic_gallery_next' => 'Next photo',
 
@@ -703,7 +718,7 @@ return [
     'hiw_rent_car_title' => 'Rent a Car',
     'hiw_rent_car_text' => 'Hire a car with a driver or self-drive. Dates, pricing and pickup are all in the app.',
     'hiw_intercity_title' => 'Intercity Travel',
-    'hiw_intercity_text' => 'Pick a published trip, choose a seat, pay by mobile money and get an SMS. No app needed.',
+    'hiw_intercity_text' => 'Choose your origin, destination, date and time, pick a seat, pay by mobile money and get an SMS. No app needed.',
     'hiw_see_intercity_link' => 'See intercity trips',
     'hiw_tabs_eyebrow' => 'Booking Intercity on the website',
     'hiw_tabs_title' => 'Three easy steps to book a seat',

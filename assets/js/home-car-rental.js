@@ -1,51 +1,44 @@
 (function () {
-    /** category.name is staff-entered text with no HTML sanitization
-     * server-side, and ends up in an innerHTML string in renderCard()
-     * below - same reasoning as escapeHtml() in home-intercity.js. */
+    /** vehicle.name/description is staff-entered text with no HTML
+     * sanitization server-side, and ends up in an innerHTML string in
+     * renderCard() below - same reasoning as escapeHtml() in
+     * home-intercity.js. */
     function escapeHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
     }
 
-    var categoriesById = {};
-    /** ratesByCategory[categoryId][mode] = price row (hour/day/week/month, some null). */
-    var ratesByCategory = {};
+    var vehiclesById = {};
 
+    /** The catalogue is now per-vehicle (name/description/seats/
+     * transmission), not per-category - see
+     * RentalPricingController::publicVehicles(). It only ever lists
+     * vehicles genuinely free right now, so an empty response isn't an
+     * error, it's "no vehicles available" (see renderCard()'s caller
+     * below). */
     function loadRentalRates(attempt) {
-        Promise.all([
-            fetch(SAFELINE_API_BASE + '/public/vehicle-categories?limit=100').then(function (r) { return r.json(); }),
-            fetch(SAFELINE_API_BASE + '/public/rental-prices?limit=100').then(function (r) { return r.json(); }),
-        ])
-            .then(function (results) {
-                var categories = (results[0] && results[0].success && results[0].data) || [];
-                var prices = (results[1] && results[1].success && results[1].data) || [];
-
-                ratesByCategory = {};
-                prices.forEach(function (p) {
-                    if (p.status !== 'active') return;
-                    ratesByCategory[p.category_id] = ratesByCategory[p.category_id] || {};
-                    ratesByCategory[p.category_id][p.mode] = p;
-                });
-
-                var eligible = categories.filter(function (c) {
-                    return c.status === 'active' && Number(c.allow_rental) === 1 && ratesByCategory[c.id];
-                });
-                eligible.forEach(function (c) { categoriesById[c.id] = c; });
+        fetch(SAFELINE_API_BASE + '/public/rental-vehicles')
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                var vehicles = (res && res.success && res.data) || [];
+                vehiclesById = {};
+                vehicles.forEach(function (v) { vehiclesById[v.vehicle_id] = v; });
 
                 // The homepage only teases the first few; the full catalogue
                 // lives on its own page (window.SL_SHOW_ALL_RENTALS, set
                 // inline by car-rental.php before this file loads).
                 var showAll = window.SL_SHOW_ALL_RENTALS === true;
-                var visible = showAll ? eligible : eligible.slice(0, 3);
-                var cards = visible.map(renderCard).join('');
+                var visible = showAll ? vehicles : vehicles.slice(0, 3);
 
                 var section = document.getElementById('car-rental');
                 var list = document.getElementById('car-rental-list');
-                section.hidden = !cards;
-                if (cards) list.innerHTML = cards;
+                section.hidden = false;
+                list.innerHTML = visible.length
+                    ? visible.map(renderCard).join('')
+                    : '<div class="col-12"><p class="rental-card__empty">' + jsT('car_rental_none_available') + '</p></div>';
                 var viewMoreBox = document.getElementById('car-rental-view-more');
-                if (viewMoreBox) viewMoreBox.hidden = showAll || eligible.length <= 3;
+                if (viewMoreBox) viewMoreBox.hidden = showAll || vehicles.length <= 3;
             })
             .catch(function () {
                 if (attempt < 2) setTimeout(function () { loadRentalRates(attempt + 1); }, 1200);
@@ -62,7 +55,7 @@
      * isn't required to price all four, so each line only shows up when
      * that tier has a value. price_per_day is the only one guaranteed
      * non-null server-side (see RentalPricingController::store()). */
-    function modeRatesHtml(categoryId, mode, price, isActive) {
+    function modeRatesHtml(vehicleId, mode, price, isActive) {
         return '<div class="rental-card__mode" data-mode-panel="' + mode + '"' + (isActive ? '' : ' hidden') + '>' +
             '<ul class="rental-card__rates">' +
             rateLine(jsT('car_rental_hour_label'), price.price_per_hour, jsT('car_rental_per_hour_suffix')) +
@@ -70,19 +63,23 @@
             rateLine(jsT('car_rental_week_label'), price.price_per_week, jsT('car_rental_per_week_suffix')) +
             rateLine(jsT('car_rental_month_label'), price.price_per_month, jsT('car_rental_per_month_suffix')) +
             '</ul>' +
-            '<button type="button" class="cityride-btn cityride-btn--primary rental-card__book-btn" data-category-id="' + categoryId + '" data-mode="' + mode + '">' + jsT('car_rental_cta') + '</button>' +
+            '<button type="button" class="cityride-btn cityride-btn--primary rental-card__book-btn" data-vehicle-id="' + vehicleId + '" data-mode="' + mode + '">' + jsT('car_rental_cta') + '</button>' +
             '</div>';
     }
 
-    function renderCard(category) {
-        var rates = ratesByCategory[category.id];
-        var imageHtml = category.image_key
-            ? '<img class="rental-card__media" src="' + SAFELINE_API_BASE + '/uploads/' + category.image_key + '" alt="" loading="lazy">'
-            : '';
+    /** A spec line only shows up when staff actually set it (seats/
+     * transmission are optional on a vehicle) - matches rateLine()'s own
+     * "only render what's there" rule just above. */
+    function specHtml(icon, label) {
+        if (!label) return '';
+        return '<span class="rental-card__spec"><i class="fas fa-' + icon + '" aria-hidden="true"></i>' + escapeHtml(label) + '</span>';
+    }
 
+    function renderCard(vehicle) {
         var modes = [];
-        if (rates.self_drive) modes.push({ key: 'self_drive', label: jsT('car_rental_self_drive'), price: rates.self_drive });
-        if (rates.with_driver) modes.push({ key: 'with_driver', label: jsT('car_rental_with_driver'), price: rates.with_driver });
+        if (vehicle.modes.self_drive) modes.push({ key: 'self_drive', label: jsT('car_rental_self_drive'), price: vehicle.modes.self_drive });
+        if (vehicle.modes.with_driver) modes.push({ key: 'with_driver', label: jsT('car_rental_with_driver'), price: vehicle.modes.with_driver });
+        if (!modes.length) return '';
 
         var togglesHtml = '';
         if (modes.length > 1) {
@@ -94,13 +91,30 @@
         }
 
         var panelsHtml = modes.map(function (m, i) {
-            return modeRatesHtml(category.id, m.key, m.price, i === 0);
+            return modeRatesHtml(vehicle.vehicle_id, m.key, m.price, i === 0);
         }).join('');
 
+        var specsHtml = specHtml('users', vehicle.seats ? vehicle.seats + ' Seats' : '') +
+            specHtml('cog', vehicle.transmission ? vehicle.transmission.charAt(0).toUpperCase() + vehicle.transmission.slice(1) : '');
+
+        // sort_order 0 (see RentalPricingController::publicVehicles()) is
+        // the thumbnail; the full set (if more than one) only shows up once
+        // "View Car" opens the gallery, same pattern as the Intercity cards.
+        var photos = vehicle.photos || [];
+        var thumbnailHtml = photos.length
+            ? '<img class="rental-card__media" src="' + photos[0].url + '" alt="' + escapeHtml(vehicle.name) + '">'
+            : '';
+        var viewCarHtml = photos.length
+            ? '<button type="button" class="cityride-btn cityride-btn--border rental-view-car-btn" data-vehicle-id="' + vehicle.vehicle_id + '">' + jsT('ic_btn_view_car') + '</button>'
+            : '';
+
         return '<div class="col-lg-4 col-md-6">' +
-            '<div class="rental-card">' +
-            imageHtml +
-            '<h4 class="rental-card__title">' + escapeHtml(category.name) + '</h4>' +
+            '<div class="rental-card" data-vehicle-id="' + vehicle.vehicle_id + '">' +
+            thumbnailHtml +
+            '<h4 class="rental-card__title">' + escapeHtml(vehicle.name) + '</h4>' +
+            (vehicle.description ? '<p class="rental-card__description">' + escapeHtml(vehicle.description) + '</p>' : '') +
+            (specsHtml ? '<div class="rental-card__specs">' + specsHtml + '</div>' : '') +
+            viewCarHtml +
             togglesHtml +
             panelsHtml +
             '</div></div>';
@@ -113,6 +127,7 @@
     // ---------------------------------------------------------------
 
     var DURATION_UNITS = ['hour', 'day', 'week', 'month'];
+    var currentVehicleId = null;
     var currentCategoryId = null;
     var currentMode = null;
     var currentRate = null;
@@ -129,12 +144,13 @@
         document.getElementById('rental_total_amount').textContent = total.toLocaleString() + ' RWF';
     }
 
-    function openRentalModal(categoryId, mode) {
-        var category = categoriesById[categoryId];
-        var rate = ratesByCategory[categoryId] && ratesByCategory[categoryId][mode];
-        if (!category || !rate) return;
+    function openRentalModal(vehicleId, mode) {
+        var vehicle = vehiclesById[vehicleId];
+        var rate = vehicle && vehicle.modes[mode];
+        if (!vehicle || !rate) return;
 
-        currentCategoryId = categoryId;
+        currentVehicleId = vehicleId;
+        currentCategoryId = vehicle.category_id;
         currentMode = mode;
         currentRate = rate;
 
@@ -144,7 +160,7 @@
         document.getElementById('rental_pickup_location_error').hidden = true;
         selectNetwork('rental_payment_phone_network', 'mtn');
 
-        document.getElementById('rental-modal-title').textContent = category.name + ' – ' + jsT(mode === 'self_drive' ? 'car_rental_self_drive' : 'car_rental_with_driver');
+        document.getElementById('rental-modal-title').textContent = vehicle.name + ' - ' + jsT(mode === 'self_drive' ? 'car_rental_self_drive' : 'car_rental_with_driver');
 
         var unitSelect = document.getElementById('rental_duration_unit');
         var availableUnits = DURATION_UNITS.filter(function (u) {
@@ -287,10 +303,98 @@
         }, 5000);
     }
 
+    // ---------------------------------------------------------------
+    // "View Car" photo gallery - same shape/markup/CSS as the Intercity
+    // cards' own gallery (home-intercity.js), just a separate instance
+    // (own DOM ids, own closure) since that one's functions are private to
+    // its own IIFE.
+    // ---------------------------------------------------------------
+    var rentalGalleryPhotos = [];
+    var rentalGalleryIndex = 0;
+
+    function renderRentalGalleryImage() {
+        document.getElementById('rental-photo-gallery-img').src = rentalGalleryPhotos[rentalGalleryIndex].url;
+        document.querySelectorAll('#rental-photo-gallery-dots .photo-gallery__dot').forEach(function (dot, i) {
+            dot.classList.toggle('is-active', i === rentalGalleryIndex);
+        });
+    }
+
+    function openRentalPhotoGallery(vehicleId) {
+        var vehicle = vehiclesById[vehicleId];
+        if (!vehicle || !vehicle.photos || !vehicle.photos.length) return;
+        rentalGalleryPhotos = vehicle.photos;
+        rentalGalleryIndex = 0;
+
+        var dotsBox = document.getElementById('rental-photo-gallery-dots');
+        dotsBox.innerHTML = rentalGalleryPhotos.map(function (_, i) {
+            return '<button type="button" class="photo-gallery__dot" data-rental-gallery-dot="' + i + '"></button>';
+        }).join('');
+        dotsBox.hidden = rentalGalleryPhotos.length < 2;
+        document.querySelectorAll('#rental-photo-gallery .photo-gallery__arrow').forEach(function (arrow) {
+            arrow.hidden = rentalGalleryPhotos.length < 2;
+        });
+
+        renderRentalGalleryImage();
+        document.getElementById('rental-photo-gallery').hidden = false;
+    }
+
+    function closeRentalPhotoGallery() {
+        document.getElementById('rental-photo-gallery').hidden = true;
+    }
+
+    function stepRentalGallery(step) {
+        rentalGalleryIndex = (rentalGalleryIndex + step + rentalGalleryPhotos.length) % rentalGalleryPhotos.length;
+        renderRentalGalleryImage();
+    }
+
+    var checkingAvailability = false;
+
+    // Checked the instant "Rent This Car" is tapped, before the guest
+    // spends time on dates/duration/payment - see
+    // RentalController::publicVehicleAvailability(). Date-blind (no dates
+    // are picked yet), so createRentalRecord()'s own full overlap check at
+    // actual submit time is still the real, final word.
+    function checkVehicleAvailabilityThenOpen(vehicleId, mode) {
+        if (checkingAvailability) return;
+        checkingAvailability = true;
+        fetch(SAFELINE_API_BASE + '/public/rental-vehicles/' + vehicleId + '/availability')
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                checkingAvailability = false;
+                if (res && res.success && res.data && res.data.available === false) {
+                    showRentalToast(jsT('ic_err_booking_title'), jsT('car_rental_err_code_vehicle_unavailable'));
+                    return;
+                }
+                openRentalModal(vehicleId, mode);
+            })
+            .catch(function () {
+                checkingAvailability = false;
+                // Can't confirm either way - fall through to the modal;
+                // the real check at submit time still catches it.
+                openRentalModal(vehicleId, mode);
+            });
+    }
+
     document.addEventListener('click', function (e) {
         var bookBtn = e.target.closest('.rental-card__book-btn');
         if (bookBtn) {
-            openRentalModal(parseInt(bookBtn.dataset.categoryId, 10), bookBtn.dataset.mode);
+            checkVehicleAvailabilityThenOpen(parseInt(bookBtn.dataset.vehicleId, 10), bookBtn.dataset.mode);
+        }
+        var viewCarBtn = e.target.closest('.rental-view-car-btn');
+        if (viewCarBtn) {
+            openRentalPhotoGallery(parseInt(viewCarBtn.dataset.vehicleId, 10));
+        }
+        if (e.target.closest('[data-rental-gallery-close]')) {
+            closeRentalPhotoGallery();
+        }
+        var rentalGalleryStepBtn = e.target.closest('[data-rental-gallery-step]');
+        if (rentalGalleryStepBtn) {
+            stepRentalGallery(parseInt(rentalGalleryStepBtn.dataset.rentalGalleryStep, 10));
+        }
+        var rentalGalleryDotBtn = e.target.closest('[data-rental-gallery-dot]');
+        if (rentalGalleryDotBtn) {
+            rentalGalleryIndex = parseInt(rentalGalleryDotBtn.dataset.rentalGalleryDot, 10);
+            renderRentalGalleryImage();
         }
         var modeToggleBtn = e.target.closest('[data-mode-toggle]');
         if (modeToggleBtn) {
@@ -317,8 +421,18 @@
             var contactOk = validatePhoneField('rental_phone_number', 'rental_phone_error', true);
             if (!nameField.value.trim()) { nameField.focus(); return; }
             if (!contactOk) { contactField.focus(); return; }
-            if (!document.getElementById('rental_pickup_datetime').value) {
-                document.getElementById('rental_pickup_datetime').focus();
+            var pickupField = document.getElementById('rental_pickup_datetime');
+            if (!pickupField.value) {
+                pickupField.focus();
+                return;
+            }
+            // Car rental is closed on Saturdays - mirrors the hard
+            // server-side rule in RentalController::createRentalRecord(),
+            // checked here too so the guest finds out before filling in the
+            // rest of the form, not after submitting.
+            if (new Date(pickupField.value).getDay() === 6) {
+                showRentalBanner('error', jsT('ic_err_booking_title'), jsT('car_rental_saturday_unavailable'));
+                pickupField.focus();
                 return;
             }
             if (currentMode === 'with_driver') {
@@ -327,7 +441,41 @@
                 locError.hidden = !!locField.value.trim();
                 if (!locField.value.trim()) { locField.focus(); return; }
             }
-            showRentalPaymentStep();
+
+            // Full, date-aware check now that a pickup date/time and
+            // duration actually exist - before the guest moves on to
+            // entering payment details. Real check, not the date-blind one
+            // from tapping "Rent This Car" - see
+            // RentalController::publicVehicleAvailability().
+            var continueBtn = document.getElementById('rental_continue_btn');
+            continueBtn.disabled = true;
+            var durationUnit = document.getElementById('rental_duration_unit').value;
+            var durationCount = document.getElementById('rental_duration_count').value;
+            var pickupDatetime = pickupField.value.replace('T', ' ') + ':00';
+            var params = 'mode=' + encodeURIComponent(currentMode) +
+                '&duration_unit=' + encodeURIComponent(durationUnit) +
+                '&duration_count=' + encodeURIComponent(durationCount) +
+                '&pickup_datetime=' + encodeURIComponent(pickupDatetime);
+            fetch(SAFELINE_API_BASE + '/public/rental-vehicles/' + currentVehicleId + '/availability?' + params)
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    continueBtn.disabled = false;
+                    if (res && res.success && res.data && res.data.available === false) {
+                        var code = res.data.code;
+                        var errText = code && SAFELINE_I18N['car_rental_err_code_' + code]
+                            ? jsT('car_rental_err_code_' + code)
+                            : jsT('ic_err_please_try_again');
+                        showRentalBanner('error', jsT('ic_err_booking_title'), errText);
+                        return;
+                    }
+                    showRentalPaymentStep();
+                })
+                .catch(function () {
+                    continueBtn.disabled = false;
+                    // Can't confirm either way - fall through; the real,
+                    // locked check at submit time still catches it.
+                    showRentalPaymentStep();
+                });
         }
         if (e.target.closest('#rental_back_btn')) {
             hideRentalBanner();
@@ -378,6 +526,7 @@
 
         var body = {
             category_id: currentCategoryId,
+            vehicle_id: currentVehicleId,
             mode: currentMode,
             duration_unit: document.getElementById('rental_duration_unit').value,
             duration_count: parseInt(document.getElementById('rental_duration_count').value, 10) || 1,
@@ -397,6 +546,7 @@
             .then(function (res) {
                 submitBtn.disabled = false;
                 if (!res.ok || !res.data.success) {
+                    console.error('rental booking failed:', res.status, res.data);
                     var code = res.data && res.data.code;
                     var errText = code && SAFELINE_I18N['car_rental_err_code_' + code]
                         ? jsT('car_rental_err_code_' + code)
@@ -413,8 +563,9 @@
                 closeRentalModal();
                 showRentalToast(jsT('car_rental_toast_booked_title'), jsT('car_rental_toast_booked_text', { code: res.data.data.rental_code }));
             })
-            .catch(function () {
+            .catch(function (e) {
                 submitBtn.disabled = false;
+                console.error('rental booking network error:', e);
                 showRentalBanner('error', jsT('ic_err_went_wrong_title'), jsT('ic_err_server_unreachable'));
             });
     });

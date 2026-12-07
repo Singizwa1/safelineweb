@@ -6,7 +6,7 @@ $meta_description = t('ic_all_trips_meta_description');
 include __DIR__ . '/../includes/header.php';
 ?>
 
-        <section class="intercity-one section-space" id="intercity" hidden>
+        <section class="intercity-one section-space" id="intercity">
             <div class="container">
                 <div class="sec-title sec-title--center">
                     <div class="sec-title__top">
@@ -16,8 +16,35 @@ include __DIR__ . '/../includes/header.php';
                     </div>
                     <h3 class="sec-title__title"><?php te('home_intercity_title'); ?></h3>
                 </div>
-                <p class="intercity-one__lead"><?php te('home_intercity_lead'); ?></p>
-                <div class="row gutter-y-30" id="intercity-trip-list"></div>
+                <!-- Fixed-schedule search: origin/destination/date -> time.
+                     See index.php's #intercity section for the same markup
+                     and assets/js/home-intercity.js for the widget logic. -->
+                <div class="intercity-search" id="intercity-search">
+                    <div class="form-row">
+                        <div class="form-group-enhanced">
+                            <label for="intercity_search_origin"><?php te('ic_search_choose_origin'); ?></label>
+                            <select class="form-control-enhanced" id="intercity_search_origin"></select>
+                        </div>
+                        <div class="form-group-enhanced">
+                            <label for="intercity_search_destination"><?php te('ic_search_choose_destination'); ?></label>
+                            <select class="form-control-enhanced" id="intercity_search_destination"></select>
+                        </div>
+                        <div class="form-group-enhanced">
+                            <label for="intercity_search_date_display"><?php te('ic_search_date_label'); ?></label>
+                            <div class="intercity-date-field">
+                                <input type="text" class="form-control-enhanced" id="intercity_search_date_display" readonly autocomplete="off" placeholder="Choose a date">
+                                <i class="fas fa-calendar-alt intercity-date-field__icon" aria-hidden="true"></i>
+                                <input type="hidden" id="intercity_search_date">
+                                <div class="intercity-date-calendar" id="intercity_search_date_calendar" hidden></div>
+                            </div>
+                        </div>
+                        <div class="form-group-enhanced intercity-search__btn-group">
+                            <label aria-hidden="true">&nbsp;</label>
+                            <button type="button" class="cityride-btn cityride-btn--primary intercity-search__btn" id="intercity_search_btn"><?php te('ic_search_btn'); ?></button>
+                        </div>
+                    </div>
+                    <div id="intercity_search_results" class="intercity-search__results"></div>
+                </div>
             </div>
         </section>
 
@@ -59,8 +86,9 @@ include __DIR__ . '/../includes/header.php';
                                         <div id="intercity_step_details">
                                             <div class="form-row" id="intercity_fare_row" hidden>
                                                 <div class="form-group-enhanced">
-                                                    <label for="intercity_fare_type"><?php te('ic_fare_label'); ?></label>
-                                                    <select class="form-control-enhanced" id="intercity_fare_type" name="fare_type"></select>
+                                                    <label><?php te('ic_fare_label'); ?></label>
+                                                    <div class="fare-toggle" id="intercity_fare_pills"></div>
+                                                    <select class="form-control-enhanced" id="intercity_fare_type" name="fare_type" style="display:none;"></select>
                                                 </div>
                                             </div>
                                             <div class="form-row" id="intercity_pickup_row" hidden>
@@ -161,11 +189,6 @@ include __DIR__ . '/../includes/header.php';
             </div>
         </div>
 
-        <script>
-            // This page always renders the full published list - no
-            // first-3 teaser, no "View More" button (home-intercity.js).
-            window.SL_SHOW_ALL_TRIPS = true;
-        </script>
         <script src="<?php echo asset_url('assets/js/home-intercity.js'); ?>"></script>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>

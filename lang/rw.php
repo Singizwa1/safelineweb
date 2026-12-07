@@ -26,7 +26,7 @@ return [
     'nav_gallery' => 'Amafoto',
     'nav_rent_car' => 'Kodesha Imodoka',
     'nav_contact' => 'Twandikire',
-    'primary_cta_text' => 'Fata Taxi',
+    'primary_cta_text' => 'Fata Urugendo Hano',
 
     'footer_about_text' => 'Ingendo zizewe, zisukuye kandi zitekanye muri Kigali, hamwe n\'abashoferi basuzumwe kandi buri rugendo rukurikiranwa.',
     'footer_quick_links' => 'Amahuza Yihuse',
@@ -419,8 +419,7 @@ return [
     'home_rates_app_note_tail' => '? Koresha app ya SafeLine.',
     'home_rates_loading' => 'Turi gutegura amahitamo y\'ingendo...',
     'home_intercity_tagline' => 'Ingendo hagati y\'intara',
-    'home_intercity_title' => 'Fata Umwanya Wawe, Genda mu Yindi Ntara',
-    'home_intercity_lead' => 'Inzira ihamye, igiciro gihamye, umwanya umwe uragumana ako kanya wishyuye - byemejwe ako kanya na SMS.',
+    'home_intercity_title' => 'Fata, Genda mu Yindi Ntara',
 
     // Igice cyo Gukodesha Imodoka - see en.php for context.
     'car_rental_tagline' => 'Kodesha imodoka',
@@ -449,6 +448,10 @@ return [
     'car_rental_err_code_missing_fields' => 'Andika amazina yawe na numero ya telefoni.',
     'car_rental_err_code_duplicate_submission' => 'Iki cyifuzo cyarakoherejwe mbere - reba niba wabonye ubutumwa bwemeza mbere yo kongera kugerageza.',
     'car_rental_err_code_payment_failed' => 'Kwishyura ntibyagenze neza, gukodesha kwawe ntibyemejwe. Ongera ugerageze.',
+    'car_rental_err_code_saturday_unavailable' => 'Gukodesha imodoka ntibikorwa ku wa Gatandatu - hitamo itariki indi yo gufata imodoka.',
+    'car_rental_err_code_vehicle_unavailable' => 'Iyi modoka imaze gufatwa n\'undi muntu - hitamo indi.',
+    'car_rental_saturday_unavailable' => 'Gukodesha imodoka ntibikorwa ku wa Gatandatu - hitamo itariki indi yo gufata imodoka.',
+    'car_rental_none_available' => 'Nta modoka ziraho zo gukodesha muri iki gihe - garuka vuba.',
     'car_rental_view_more' => 'Reba Amamodoka Yose',
     'car_rental_page_title' => 'Gukodesha Imodoka',
     'car_rental_all_meta_description' => 'Amamodoka yose aboneka gukodeshwa kuri SafeLine i Kigali - wikorere cyangwa ukodeshe n\'umushoferi, ku isaha, umunsi, icyumweru cyangwa ukwezi.',
@@ -499,7 +502,7 @@ return [
     'ic_badge_available' => "Umwanya w'urugendo rw'intara urahari ubu",
     'ic_seats_left_one' => 'Umwanya 1 usigaye',
     'ic_seats_left_many' => 'Imyanya {n} isigaye',
-    'ic_btn_book_seat' => 'Fata Umwanya',
+    'ic_btn_book_seat' => 'Fata Urugendo Hano',
     'ic_btn_book_this_seat' => 'Fata Uyu Mwanya',
     'ic_btn_see_all_trips' => 'Reba Ingendo Zose',
     'ic_departs' => 'Igenda {when}',
@@ -563,6 +566,18 @@ return [
     'ic_gallery_prev' => 'Ifoto ibanziriza',
     'ic_gallery_next' => 'Ifoto ikurikira',
 
+    // Fixed-schedule search widget (origin/destination/date -> time)
+    'ic_search_title' => 'Shakisha urugendo rujya mu ntara',
+    'ic_search_choose_origin' => 'Hitamo aho uhereye',
+    'ic_search_choose_destination' => 'Hitamo aho ujya',
+    'ic_search_date_label' => 'Itariki y\'urugendo',
+    'ic_search_btn' => 'Shakisha',
+    'ic_search_fill_all' => 'Hitamo aho uhereye, aho ujya, n\'itariki.',
+    'ic_search_loading' => 'Turi gusuzuma ingendo zihari...',
+    'ic_search_no_departures' => 'Nta rugendo kuri iyi tariki - gerageza indi tariki.',
+    'ic_search_sold_out' => 'Uru rugendo rwuzuye - nta mwanya usigaye kuri iyi tariki. Gerageza indi tariki.',
+    'ic_search_coming_soon' => 'Uru rugendo ruraza vuba - garuka nyuma.',
+
     // Error codes from the backend - see en.php for context.
     'ic_err_code_invalid_seat_count' => 'Hitamo umubare w\'imyanya ukwiye.',
     'ic_err_code_trip_unavailable' => 'Uru rugendo ntirukiboneka.',
@@ -605,7 +620,7 @@ return [
     'hiw_rent_car_title' => 'Kodesha Imodoka',
     'hiw_rent_car_text' => "Kodesha imodoka ya SafeLine n'umushoferi, cyangwa uyikoreshe wenyine. Hitamo amatariki n'imodoka kuri app.",
     'hiw_intercity_title' => "Urugendo rw'Intara",
-    'hiw_intercity_text' => "Ujya mu ntara? Reba ingendo ziboneka kuri safeline.rw, hitamo umwanya, wishyure ukoresheje MoMo, wakire ubutumwa bwo kwemeza. Nta app cyangwa konti bikenewe.",
+    'hiw_intercity_text' => "Ujya mu ntara? Hitamo aho uhereye, aho ujya, itariki n'isaha, uhitemo umwanya, wishyure ukoresheje MoMo, wakire ubutumwa bwo kwemeza. Nta app cyangwa konti bikenewe.",
     'hiw_see_intercity_link' => "Reba ingendo z'intara",
     'hiw_tabs_eyebrow' => "Gufata umwanya w'intara kuri website",
     'hiw_tabs_title' => 'Intambwe eshatu zoroshye',

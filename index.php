@@ -27,7 +27,7 @@ include 'includes/header.php';
                         <h1 class="sl-hero__title"><?php te('home_hero_title_a'); ?> <em><?php te('home_hero_title_b'); ?></em></h1>
                         <p class="sl-hero__lead"><?php te('home_hero_lead'); ?></p>
                         <div class="sl-hero__actions">
-                            <a href="#download-app" class="js-ride-cta cityride-btn cityride-btn--primary sl-hero__btn"><span><?php te('primary_cta_text'); ?></span></a>
+                            <a href="#intercity" class="js-ride-cta cityride-btn cityride-btn--primary sl-hero__btn"><span><?php te('primary_cta_text'); ?></span></a>
                             <a href="#services" class="sl-hero__link"><?php te('home_see_services'); ?> <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
                     </div>
@@ -219,7 +219,7 @@ include 'includes/header.php';
         </dialog>
         <?php endforeach; ?>
 
-        <section class="intercity-one section-space" id="intercity" hidden>
+        <section class="intercity-one section-space" id="intercity">
             <div class="container">
                 <div class="sec-title sec-title--center">
                     <div class="sec-title__top">
@@ -229,19 +229,48 @@ include 'includes/header.php';
                     </div>
                     <h3 class="sec-title__title"><?php te('home_intercity_title'); ?></h3>
                 </div>
-                <p class="intercity-one__lead"><?php te('home_intercity_lead'); ?></p>
-                <div class="row gutter-y-30" id="intercity-trip-list"></div>
-                <div class="intercity-one__more" id="intercity-view-more" hidden>
-                    <a href="/intercity-trips" class="cityride-btn cityride-btn--border sl-view-more-btn"><?php te('ic_btn_see_all_trips'); ?></a>
+                <!-- Fixed-schedule search: origin/destination/date -> time.
+                     Dropdowns populated from GET /public/intercity-routes;
+                     Search hits GET /public/intercity-trips with those
+                     filters and renders the matching departure times (see
+                     loadRouteOptions()/searchIntercityTrips() in
+                     assets/js/home-intercity.js). Picking a time opens the
+                     existing fare/pickup/payment modal unchanged. -->
+                <div class="intercity-search" id="intercity-search">
+                    <div class="form-row">
+                        <div class="form-group-enhanced">
+                            <label for="intercity_search_origin"><?php te('ic_search_choose_origin'); ?></label>
+                            <select class="form-control-enhanced" id="intercity_search_origin"></select>
+                        </div>
+                        <div class="form-group-enhanced">
+                            <label for="intercity_search_destination"><?php te('ic_search_choose_destination'); ?></label>
+                            <select class="form-control-enhanced" id="intercity_search_destination"></select>
+                        </div>
+                        <div class="form-group-enhanced">
+                            <label for="intercity_search_date_display"><?php te('ic_search_date_label'); ?></label>
+                            <div class="intercity-date-field">
+                                <input type="text" class="form-control-enhanced" id="intercity_search_date_display" readonly autocomplete="off" placeholder="Choose a date">
+                                <i class="fas fa-calendar-alt intercity-date-field__icon" aria-hidden="true"></i>
+                                <input type="hidden" id="intercity_search_date">
+                                <div class="intercity-date-calendar" id="intercity_search_date_calendar" hidden></div>
+                            </div>
+                        </div>
+                        <div class="form-group-enhanced intercity-search__btn-group">
+                            <label aria-hidden="true">&nbsp;</label>
+                            <button type="button" class="cityride-btn cityride-btn--primary intercity-search__btn" id="intercity_search_btn"><?php te('ic_search_btn'); ?></button>
+                        </div>
+                    </div>
+                    <div id="intercity_search_results" class="intercity-search__results"></div>
                 </div>
             </div>
         </section>
 
-        <!-- CAR RENTAL: category/mode rate cards, loaded from
-             /public/vehicle-categories + /public/rental-prices. Booking
-             happens right here on the site (POST /public/rentals, no app
-             or account needed) - see openRentalModal() in
-             home-car-rental.js, same self-service spirit as Intercity. -->
+        <!-- CAR RENTAL: one card per actual available vehicle (name/
+             description/seats/transmission + mode/rate), loaded from
+             /public/rental-vehicles. Booking happens right here on the
+             site (POST /public/rentals, no app or account needed) - see
+             openRentalModal() in home-car-rental.js, same self-service
+             spirit as Intercity. -->
         <section class="car-rental-one section-space" id="car-rental" hidden>
             <div class="container">
                 <div class="sec-title sec-title--center">
@@ -404,8 +433,9 @@ include 'includes/header.php';
                                         <div id="intercity_step_details">
                                             <div class="form-row" id="intercity_fare_row" hidden>
                                                 <div class="form-group-enhanced">
-                                                    <label for="intercity_fare_type"><?php te('ic_fare_label'); ?></label>
-                                                    <select class="form-control-enhanced" id="intercity_fare_type" name="fare_type"></select>
+                                                    <label><?php te('ic_fare_label'); ?></label>
+                                                    <div class="fare-toggle" id="intercity_fare_pills"></div>
+                                                    <select class="form-control-enhanced" id="intercity_fare_type" name="fare_type" style="display:none;"></select>
                                                 </div>
                                             </div>
                                             <div class="form-row" id="intercity_pickup_row" hidden>
@@ -507,6 +537,25 @@ include 'includes/header.php';
         </div>
 
         <script src="<?php echo asset_url('assets/js/home-intercity.js'); ?>"></script>
+
+        <!-- Car Rental's own "View Car" photo gallery - same shape as the
+             Intercity one above, opened/populated by openRentalPhotoGallery()
+             in home-car-rental.js; a separate instance since that file's
+             functions are private to its own IIFE. -->
+        <div class="photo-gallery" id="rental-photo-gallery" aria-hidden="true" hidden>
+            <div class="photo-gallery__backdrop" data-rental-gallery-close></div>
+            <div class="photo-gallery__dialog" role="dialog" aria-modal="true">
+                <div class="photo-gallery__card">
+                    <button class="photo-gallery__close" type="button" aria-label="<?php te('ic_gallery_close'); ?>" data-rental-gallery-close>&times;</button>
+                    <button class="photo-gallery__arrow photo-gallery__arrow--prev" type="button" data-rental-gallery-step="-1" aria-label="<?php te('ic_gallery_prev'); ?>"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+                    <img class="photo-gallery__image" id="rental-photo-gallery-img" src="" alt="">
+                    <button class="photo-gallery__arrow photo-gallery__arrow--next" type="button" data-rental-gallery-step="1" aria-label="<?php te('ic_gallery_next'); ?>"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+                </div>
+                <div class="photo-gallery__footer">
+                    <div class="photo-gallery__dots" id="rental-photo-gallery-dots"></div>
+                </div>
+            </div>
+        </div>
 
         <section class="testimonials-one section-space" id="testimonials">
             <div class="container">

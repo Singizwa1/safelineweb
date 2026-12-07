@@ -1,6 +1,6 @@
 (function () {
-    var heroInjected = false;
     var tripsById = {};
+    var routeOriginDestinations = [];
 
     /** Trip fields (origin, destination, dropoff_location, allowed_items,
      * pickup point names) are staff-entered text with no HTML sanitization
@@ -27,7 +27,11 @@
         return d.getDate() + ' ' + RW_MONTHS[d.getMonth()] + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     }
 
-   
+    /** Only used today to keep the Private VIP hero panel (which has no
+     * search widget of its own - a Private VIP car has no fixed schedule to
+     * search by) populated with the soonest-departing one, and to keep
+     * tripsById warm for it. The shared/fixed-schedule side no longer
+     * browses this unfiltered list at all - see searchIntercityTrips(). */
     function loadTrips(attempt) {
         fetch(SAFELINE_API_BASE + '/public/intercity-trips')
             .then(function (r) {
@@ -37,36 +41,7 @@
             .then(function (result) {
                 var trips = (result && result.success && result.data) || [];
                 trips.forEach(function (t) { tripsById[t.id] = t; });
-
-                // Shared VIP keeps the sliding hero carousel (left); Private
-                // VIP gets its own static slot (right) - see
-                // renderPrivateHeroPanel(). The full list below the hero
-                // still shows every trip of both kinds.
-                var sharedTrips = trips.filter(function (t) { return t.trip_type !== 'private_vip'; });
                 var privateTrips = trips.filter(function (t) { return t.trip_type === 'private_vip'; });
-
-                var section = document.getElementById('intercity');
-                var list = document.getElementById('intercity-trip-list');
-                section.hidden = !trips.length;
-                if (trips.length) {
-                    // The homepage only teases the first few; the full list
-                    // lives on its own page (window.SL_SHOW_ALL_TRIPS, set
-                    // inline by intercity-trips.php before this file loads).
-                    var showAll = window.SL_SHOW_ALL_TRIPS === true;
-                    var visibleTrips = showAll ? trips : trips.slice(0, 3);
-                    list.innerHTML = visibleTrips.map(renderCard).join('');
-                    var viewMoreBox = document.getElementById('intercity-view-more');
-                    if (viewMoreBox) viewMoreBox.hidden = showAll || trips.length <= 3;
-                }
-
-                updateRideCtas(trips.length > 0);
-                // Only when there's at least one shared trip to show - an
-                // empty array here would wipe the hero's default photo
-                // slides down to nothing instead of leaving them alone.
-                if (sharedTrips.length && !heroInjected) {
-                    injectHeroSlides(sharedTrips);
-                    heroInjected = true;
-                }
                 renderPrivateHeroPanel(privateTrips);
             })
             .catch(function () {
@@ -74,27 +49,244 @@
             });
     }
 
-    /** Every "Book a Taxi"/ride CTA on this page (tagged js-ride-cta) points
-     * at the app when nothing is bookable here, and at the Intercity section
-     * once a real seat is published - the site never implies a booking that
-     * doesn't exist. */
-    function updateRideCtas(hasTrips) {
-        document.querySelectorAll('.js-ride-cta').forEach(function (el) {
-            if (!el.dataset.defaultHref) el.dataset.defaultHref = el.getAttribute('href');
-            el.setAttribute('href', hasTrips ? '#intercity' : el.dataset.defaultHref);
-        });
+    /** Distinct {origin, destination} pairs currently served by an active
+     * fixed-schedule route - populates the search widget's two dropdowns.
+     * Independent of loadTrips()/tripsById entirely. */
+    function loadRouteOptions() {
+        var originSelect = document.getElementById('intercity_search_origin');
+        if (!originSelect) return; // this page has no search widget (shouldn't happen, but keeps this harmless if it's ever missing)
+
+        initDatePickerDefault();
+
+        fetch(SAFELINE_API_BASE + '/public/intercity-routes')
+            .then(function (r) { return r.json(); })
+            .then(function (result) {
+                routeOriginDestinations = (result && result.success && result.data) || [];
+                var origins = [];
+                routeOriginDestinations.forEach(function (r) {
+                    if (origins.indexOf(r.origin) === -1) origins.push(r.origin);
+                });
+                originSelect.innerHTML = '<option value="">' + jsT('ic_search_choose_origin') + '</option>' +
+                    origins.map(function (o) { return '<option value="' + escapeHtml(o) + '">' + escapeHtml(o) + '</option>'; }).join('');
+                updateDestinationOptions();
+            })
+            .catch(function () {});
     }
 
- 
-    /** Replaces the hero's default background-photo slides with one slide
-     * per published trip (assets/js/safeline-premium.js owns the rotation
-     * itself) - while any trip is published, the hero shows nothing but
-     * published trips, never a mix with the generic brand photos. Each
-     * slide carries its own data-copy-html, which safeline-premium.js
-     * swaps into the shared .sl-hero__copy box while that slide is active;
-     * the first one is applied immediately so the hero never shows a
-     * trip photo under the generic default copy, even for the instant
-     * before the first autoplay tick. */
+    /** Destination options are scoped to whichever origin is currently
+     * selected (or every known destination if none is picked yet). */
+    function updateDestinationOptions() {
+        var originSelect = document.getElementById('intercity_search_origin');
+        var destinationSelect = document.getElementById('intercity_search_destination');
+        if (!originSelect || !destinationSelect) return;
+        var origin = originSelect.value;
+        var destinations = [];
+        routeOriginDestinations.forEach(function (r) {
+            if ((!origin || r.origin === origin) && destinations.indexOf(r.destination) === -1) {
+                destinations.push(r.destination);
+            }
+        });
+        destinationSelect.innerHTML = '<option value="">' + jsT('ic_search_choose_destination') + '</option>' +
+            destinations.map(function (d) { return '<option value="' + escapeHtml(d) + '">' + escapeHtml(d) + '</option>'; }).join('');
+    }
+
+    // Custom date picker for the search widget ----------------------------
+    // A plain <input type="date"> can't grey out individual weekdays, but
+    // most schedule slots only generate a few days ahead (see
+    // IntercityOccurrenceGenerator::HORIZON_DAYS) while a slot can carry
+    // its own longer horizon (migration 0066 - e.g. a Sunday-only slot kept
+    // bookable weeks out). So only the near-term rolling window plus any
+    // Sunday are selectable here - everything else would always come back
+    // empty anyway.
+    var DATE_PICKER_NEAR_DAYS = 2; // matches the generator's own default horizon
+    var DATE_PICKER_CEILING_DAYS = 60;
+    var datePickerViewMonth = null; // first-of-month Date currently shown
+
+    function isDateSelectable(date) {
+        var today = new Date();
+        today.setHours(0, 0, 0, 0);
+        var diffDays = Math.round((date - today) / 86400000);
+        if (diffDays < 0 || diffDays > DATE_PICKER_CEILING_DAYS) return false;
+        return diffDays <= DATE_PICKER_NEAR_DAYS || date.getDay() === 0;
+    }
+
+    function dateToStr(d) {
+        var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+
+    function formatDateDisplay(d) {
+        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function renderDatePickerCalendar() {
+        var panel = document.getElementById('intercity_search_date_calendar');
+        if (!panel || !datePickerViewMonth) return;
+        var year = datePickerViewMonth.getFullYear();
+        var month = datePickerViewMonth.getMonth();
+        var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        var firstDay = new Date(year, month, 1);
+        var startOffset = firstDay.getDay();
+        var daysInMonth = new Date(year, month + 1, 0).getDate();
+        var selectedStr = document.getElementById('intercity_search_date').value;
+
+        var today = new Date();
+        today.setHours(0, 0, 0, 0);
+        var ceiling = new Date(today.getTime() + DATE_PICKER_CEILING_DAYS * 86400000);
+        var minMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+        var maxMonth = new Date(ceiling.getFullYear(), ceiling.getMonth(), 1);
+        var canPrev = datePickerViewMonth > minMonth;
+        var canNext = datePickerViewMonth < maxMonth;
+
+        var dowLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+        var html = '<div class="intercity-date-calendar__head">' +
+            '<button type="button" id="intercity_date_prev"' + (canPrev ? '' : ' disabled') + '>&larr;</button>' +
+            '<span class="intercity-date-calendar__title">' + monthNames[month] + ' ' + year + '</span>' +
+            '<button type="button" id="intercity_date_next"' + (canNext ? '' : ' disabled') + '>&rarr;</button>' +
+            '</div><div class="intercity-date-calendar__grid">';
+        dowLabels.forEach(function (l) { html += '<div class="intercity-date-calendar__dow">' + l + '</div>'; });
+        for (var i = 0; i < startOffset; i++) html += '<div></div>';
+        for (var day = 1; day <= daysInMonth; day++) {
+            var d = new Date(year, month, day);
+            var dStr = dateToStr(d);
+            var selectable = isDateSelectable(d);
+            var classes = 'intercity-date-calendar__day' + (dStr === selectedStr ? ' is-selected' : '');
+            html += '<button type="button" class="' + classes + '" data-date="' + dStr + '"' + (selectable ? '' : ' disabled') + '>' + day + '</button>';
+        }
+        html += '</div>';
+        panel.innerHTML = html;
+    }
+
+    function openDatePicker() {
+        var panel = document.getElementById('intercity_search_date_calendar');
+        if (!panel) return;
+        var current = document.getElementById('intercity_search_date').value;
+        var base = current ? new Date(current + 'T00:00:00') : new Date();
+        datePickerViewMonth = new Date(base.getFullYear(), base.getMonth(), 1);
+        renderDatePickerCalendar();
+        panel.hidden = false;
+    }
+
+    function closeDatePicker() {
+        var panel = document.getElementById('intercity_search_date_calendar');
+        if (panel) panel.hidden = true;
+    }
+
+    function selectDate(dStr) {
+        document.getElementById('intercity_search_date').value = dStr;
+        document.getElementById('intercity_search_date_display').value = formatDateDisplay(new Date(dStr + 'T00:00:00'));
+        closeDatePicker();
+    }
+
+    /** Defaults the field to today - today is always selectable (it's within the near-term window regardless of weekday). */
+    function initDatePickerDefault() {
+        var hiddenField = document.getElementById('intercity_search_date');
+        if (!hiddenField || hiddenField.value) return;
+        selectDate(dateToStr(new Date()));
+    }
+
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('#intercity_date_prev')) {
+            datePickerViewMonth.setMonth(datePickerViewMonth.getMonth() - 1);
+            renderDatePickerCalendar();
+            return;
+        }
+        if (e.target.closest('#intercity_date_next')) {
+            datePickerViewMonth.setMonth(datePickerViewMonth.getMonth() + 1);
+            renderDatePickerCalendar();
+            return;
+        }
+        var dayBtn = e.target.closest('.intercity-date-calendar__day');
+        if (dayBtn && !dayBtn.disabled) {
+            selectDate(dayBtn.dataset.date);
+            return;
+        }
+        if (e.target.closest('#intercity_search_date_display')) {
+            openDatePicker();
+            return;
+        }
+        if (!e.target.closest('#intercity_search_date_calendar')) {
+            closeDatePicker();
+        }
+    });
+
+    /** The actual search: origin + destination + a calendar date -> every
+     * real generated occurrence (time, price, seats_available) that day -
+     * naturally empty on an off day (e.g. no Saturday service) since it's
+     * reading real intercity_trips rows, not the route's abstract schedule. */
+    function searchIntercityTrips() {
+        var resultsBox = document.getElementById('intercity_search_results');
+        if (!resultsBox) return;
+        var origin = document.getElementById('intercity_search_origin').value;
+        var destination = document.getElementById('intercity_search_destination').value;
+        var date = document.getElementById('intercity_search_date').value;
+
+        if (!origin || !destination || !date) {
+            resultsBox.innerHTML = '<p class="intercity-search__hint">' + jsT('ic_search_fill_all') + '</p>';
+            return;
+        }
+
+        resultsBox.innerHTML = '<p class="intercity-search__hint">' + jsT('ic_search_loading') + '</p>';
+        var selectedRoute = routeOriginDestinations.find(function (r) {
+            return r.origin === origin && r.destination === destination;
+        });
+        var params = new URLSearchParams({ origin: origin, destination: destination, date: date });
+        fetch(SAFELINE_API_BASE + '/public/intercity-trips?' + params.toString())
+            .then(function (r) { return r.json(); })
+            .then(function (result) {
+                var trips = (result && result.success && result.data) || [];
+                trips.forEach(function (t) { tripsById[t.id] = t; });
+                if (trips.length) {
+                    resultsBox.innerHTML = trips.map(renderTimeOption).join('');
+                } else if (selectedRoute && !selectedRoute.is_available) {
+                    // A route exists for this origin/destination but staff
+                    // haven't switched it on yet - distinct from any other
+                    // empty result below.
+                    resultsBox.innerHTML = '<p class="intercity-search__hint">' + jsT('ic_search_coming_soon') + '</p>';
+                } else {
+                    // Always the same "sold out" phrasing for an empty
+                    // result on an active route, whether a trip ran that day
+                    // and filled up or none was ever scheduled - the client
+                    // just needs to try another date either way.
+                    resultsBox.innerHTML = '<p class="intercity-search__hint">' + jsT('ic_search_sold_out') + '</p>';
+                }
+            })
+            .catch(function () {
+                resultsBox.innerHTML = '<p class="intercity-search__hint">' + jsT('ic_err_server_unreachable') + '</p>';
+            });
+    }
+
+    /** One bookable departure time in the search results - data-trip-id +
+     * .intercity-book-btn is the exact shape the existing click-delegation
+     * handler already looks for (see openModal()'s call site at the bottom
+     * of this file), so selecting a time drops straight into the unchanged
+     * fare/pickup/payment modal with no further wiring needed. */
+    function renderTimeOption(trip) {
+        // matched_fare_type (set server-side by IntercityTripController::
+        // publicIndex() when both origin+destination were searched) tells
+        // us which of the trip's (up to 3) fares actually matches what was
+        // searched - a via-leg search needs that fare's own price/departure
+        // shown here, not the trip's main route, and the booking modal
+        // needs to open with that same fare pre-selected (see openModal()).
+        var fareType = trip.matched_fare_type || 'main';
+        var fareOptions = fareOptionsFor(trip);
+        var fare = fareOptions.find(function (f) { return f.value === fareType; }) || fareOptions[0];
+
+        var departure = new Date(trip.departure_datetime.replace(' ', 'T'));
+        if (fareType === 'via_destination' && trip.via_destination_departure_offset_minutes != null) {
+            departure = new Date(departure.getTime() + trip.via_destination_departure_offset_minutes * 60000);
+        }
+        var time = departure.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        var price = parseFloat(fare.price).toLocaleString();
+        var seatsLine = jsT(trip.seats_available === 1 ? 'ic_seats_left_one' : 'ic_seats_left_many', { n: trip.seats_available });
+        return '<div class="intercity-time-option" data-trip-id="' + trip.id + '" data-fare-type="' + fare.value + '">' +
+            '<span class="intercity-time-option__time">' + time + '</span>' +
+            '<span class="intercity-time-option__price">' + price + ' RWF/seat</span>' +
+            '<span class="intercity-time-option__seats">' + seatsLine + '</span>' +
+            '<button type="button" class="cityride-btn cityride-btn--primary intercity-book-btn">' + jsT('ic_btn_book_seat') + '</button>' +
+            '</div>';
+    }
+
     /** Shows the single soonest-departing published Private VIP car in the
      * static (non-sliding) right-hand hero panel - independent of the
      * shared-trip rotation on the left, see renderPrivateHeroPanel()'s own
@@ -128,167 +320,6 @@
             '<button type="button" class="cityride-btn cityride-btn--primary intercity-book-btn" data-trip-id="' + trip.id + '">' + jsT('ic_private_hero_cta') + '</button>' +
             '</div>';
         panel.hidden = false;
-    }
-
-    function injectHeroSlides(trips) {
-        var slidesBox = document.querySelector('.sl-hero__slides');
-        var copyBox = document.querySelector('.sl-hero__copy');
-        if (!slidesBox) return;
-        slidesBox.innerHTML = '';
-
-        trips.forEach(function (trip, i) {
-            var departure = new Date(trip.departure_datetime.replace(' ', 'T'));
-            var when = formatWhen(departure);
-            var price = parseFloat(trip.price_per_seat).toLocaleString();
-            var seatsLine = jsT(trip.seats_available === 1 ? 'ic_seats_left_one' : 'ic_seats_left_many', { n: trip.seats_available });
-            var buttonClass = 'intercity-book-btn';
-            var buttonLabel = jsT('ic_btn_book_this_seat');
-            // Same spirit as the trip-card note (renderCard() below) and the
-            // website card this mirrors - informational only, no self-service
-            // submit, so the hero just points people at #intercity for it.
-            // On its own line (not inlined into the lead paragraph) for the
-            // same reason the card version is its own block, not a 4th
-            // meta bullet.
-            var parcelLine = trip.parcels_available > 0
-                ? '<br>' + jsT(trip.parcels_available === 1 ? 'ic_parcel_slots_one' : 'ic_parcel_slots_many', { n: trip.parcels_available })
-                : '';
-
-            var viewCarBtnHtml = (trip.photos && trip.photos.length)
-                ? '<button type="button" class="cityride-btn cityride-btn--border sl-hero__btn intercity-view-car-btn" data-trip-id="' + trip.id + '"><span>' + jsT('ic_btn_view_car') + '</span></button>'
-                : '';
-
-            // Via-stop fares (see migration 0057) - the title grows a third
-            // city (Kigali -> Musanze -> Rubavu) and each sellable fare gets
-            // its own price line under the lead paragraph, same info as the
-            // trip card's "Also available" line but roomier here.
-            var titleHtml = trip.via_city
-                ? escapeHtml(trip.origin) + ' &rarr; ' + escapeHtml(trip.via_city) + ' <em>&rarr; ' + escapeHtml(trip.destination) + '</em>'
-                : escapeHtml(trip.origin) + ' <em>&rarr; ' + escapeHtml(trip.destination) + '</em>';
-
-            // Each fare shows its OWN departure, not the price again - an
-            // origin_via fare leaves together with the main trip (same
-            // "when"), but a via_destination fare leaves later, once the
-            // vehicle actually reaches the via stop (see resolveFare()
-            // server-side, which computes this same offset).
-            var viaFareRows = [];
-            if (trip.via_city) {
-                viaFareRows.push(escapeHtml(trip.origin) + ' &rarr; ' + escapeHtml(trip.destination) + ' &middot; ' + jsT('ic_price_per_seat', { price: price }) + ' &middot; ' + jsT('ic_departs', { when: when }));
-                if (trip.origin_via_price_per_seat != null) {
-                    viaFareRows.push(escapeHtml(trip.origin) + ' &rarr; ' + escapeHtml(trip.via_city) + ' &middot; ' + jsT('ic_price_per_seat', { price: parseFloat(trip.origin_via_price_per_seat).toLocaleString() }) + ' &middot; ' + jsT('ic_departs', { when: when }));
-                }
-                if (trip.via_destination_price_per_seat != null) {
-                    var viaDeparture = new Date(departure.getTime() + (trip.via_destination_departure_offset_minutes * 60000));
-                    viaFareRows.push(escapeHtml(trip.via_city) + ' &rarr; ' + escapeHtml(trip.destination) + ' &middot; ' + jsT('ic_price_per_seat', { price: parseFloat(trip.via_destination_price_per_seat).toLocaleString() }) + ' &middot; ' + jsT('ic_departs', { when: formatWhen(viaDeparture) }));
-                }
-            }
-            var viaFaresHtml = viaFareRows.length
-                ? '<div class="sl-hero__fares">' + viaFareRows.map(function (row) { return '<div class="sl-hero__fares-row">' + row + '</div>'; }).join('') + '</div>'
-                : '';
-
-            // The main fare's price already repeats in the breakdown below
-            // when there's a via-stop - showing it again here too is just
-            // noise, so this line drops to departs/seats only in that case.
-            var leadHtml = trip.via_city
-                ? jsT('ic_departs', { when: when }) + ' &middot; ' + seatsLine + parcelLine
-                : jsT('ic_departs', { when: when }) + ' &middot; ' + jsT('ic_price_per_seat', { price: price }) + ' &middot; ' + seatsLine + parcelLine;
-
-            var copyHtml =
-                '<span class="sl-hero__private-badge">' + jsT('ic_shared_hero_badge') + '</span>' +
-                '<h1 class="sl-hero__title' + (trip.via_city ? ' sl-hero__title--via' : '') + '">' + titleHtml + '</h1>' +
-                '<p class="sl-hero__lead">' + leadHtml + '</p>' +
-                viaFaresHtml +
-                '<div class="sl-hero__actions">' +
-                // data-trip-id lives on the button itself, not just the slide -
-                // this HTML ends up inside .sl-hero__copy (a sibling of the
-                // slide, not a descendant), so the click handler's
-                // closest('[data-trip-id]') needs it right here to find it.
-                '<button type="button" class="cityride-btn cityride-btn--primary sl-hero__btn ' + buttonClass + '" data-trip-id="' + trip.id + '"><span>' + buttonLabel + '</span></button>' +
-                viewCarBtnHtml +
-                '<a href="#intercity" class="sl-hero__link"><span>' + jsT('ic_btn_see_all_trips') + '</span> <i class="fas fa-arrow-right" aria-hidden="true"></i></a>' +
-                '</div>';
-
-            var slide = document.createElement('div');
-            slide.className = 'sl-hero__slide intercity-hero-slide' + (i === 0 ? ' is-active is-first' : '');
-            slide.setAttribute('data-trip-id', trip.id);
-            slide.setAttribute('data-copy-html', copyHtml);
-            // Reuses an existing hero photo rather than a dedicated
-            // intercity image, so no new asset is needed for this slide.
-            var HERO_PHOTOS = ['safeline-minivan.jpg', 'safeline-electric-van.jpg', 'safeline-blue-taxi.jpg'];
-            var heroPhoto = HERO_PHOTOS[i % HERO_PHOTOS.length];
-            slide.innerHTML = '<img src="assets/images/' + heroPhoto + '" alt="" decoding="async" draggable="false" style="--focus: 50% 50%">';
-            slidesBox.appendChild(slide);
-
-            if (i === 0 && copyBox) copyBox.innerHTML = copyHtml;
-        });
-    }
-
-    function renderCard(trip) {
-        var isPrivate = trip.trip_type === 'private_vip';
-        var when = trip.departure_datetime ? formatWhen(new Date(trip.departure_datetime.replace(' ', 'T'))) : null;
-        var price = isPrivate
-            ? parseFloat(trip.total_price).toLocaleString()
-            : parseFloat(trip.price_per_seat).toLocaleString();
-        var pickupPoints = trip.pickup_locations || [];
-        var pickupLine = pickupPoints.length
-            ? '<li><i class="fas fa-map-marker-alt"></i>' + jsT('ic_pickup', { places: escapeHtml(pickupPoints.map(function (p) { return p.location; }).join(', ')) }) + '</li>'
-            : '';
-        var badgeText = isPrivate
-            ? jsT('ic_badge_private_vip', { n: trip.total_seats })
-            : jsT(trip.seats_available === 1 ? 'ic_seats_left_one' : 'ic_seats_left_many', { n: trip.seats_available });
-        var buttonHtml = '<button type="button" class="cityride-btn cityride-btn--primary intercity-book-btn">' +
-            (isPrivate ? jsT('ic_btn_book_private') : jsT('ic_btn_book_seat')) + '</button>';
-        // Optional - staff may not have attached any photos to this trip
-        // yet (see admin's Vehicle Photos library), so the button only
-        // shows up once there's actually something to view.
-        var viewCarBtnHtml = (trip.photos && trip.photos.length)
-            ? '<button type="button" class="cityride-btn cityride-btn--border intercity-view-car-btn">' + jsT('ic_btn_view_car') + '</button>'
-            : '';
-        // Parcel delivery lives on the same trip card, not a separate
-        // section - sending a parcel always rides on a published trip, so
-        // it only makes sense in context of that trip's own card. There's
-        // no self-service submit here (no public API for it, by design -
-        // registering a parcel always happens in person at the office), so
-        // this is informational only, same spirit as the pickup/dropoff
-        // meta lines above it.
-        var parcelLine = (trip.parcels_available > 0)
-            ? '<div class="intercity-trip-card__parcel"><i class="fas fa-box" aria-hidden="true"></i>' +
-              jsT(trip.parcels_available === 1 ? 'ic_parcel_slots_one' : 'ic_parcel_slots_many', { n: trip.parcels_available }) +
-              (trip.allowed_items ? ' &middot; ' + jsT('ic_parcel_allowed', { items: escapeHtml(trip.allowed_items) }) : '') +
-              '</div>'
-            : '';
-        // Via-stop fares (see migration 0057) - shown here so a passenger
-        // who only wants the shorter leg knows it's an option before even
-        // opening the booking modal (where they'd pick it from a dropdown).
-        var viaRoutes = [];
-        if (!isPrivate && trip.via_city) {
-            if (trip.origin_via_price_per_seat != null) viaRoutes.push(escapeHtml(trip.origin) + ' → ' + escapeHtml(trip.via_city));
-            if (trip.via_destination_price_per_seat != null) viaRoutes.push(escapeHtml(trip.via_city) + ' → ' + escapeHtml(trip.destination));
-        }
-        var viaLine = viaRoutes.length
-            ? '<li><i class="fas fa-route"></i>' + jsT('ic_via_fares_available', { routes: viaRoutes.join(', ') }) + '</li>'
-            : '';
-        // A via-stop trip shows its full route (Kigali-Musanze-Rubavu), not
-        // just the endpoints - the via-city sits wherever it actually falls
-        // along the route, regardless of which of its fares are sellable.
-        var routeClass = 'intercity-trip-card__route' + (trip.via_city ? ' intercity-trip-card__route--via' : '');
-        var routeHtml = trip.via_city
-            ? escapeHtml(trip.origin) + ' <i class="fas fa-arrow-right"></i> ' + escapeHtml(trip.via_city) + ' <i class="fas fa-arrow-right"></i> ' + escapeHtml(trip.destination)
-            : escapeHtml(trip.origin) + ' <i class="fas fa-arrow-right"></i> ' + escapeHtml(trip.destination);
-        return '<div class="col-lg-4 col-md-6">' +
-            '<div class="intercity-trip-card" data-trip-id="' + trip.id + '">' +
-            '<span class="intercity-trip-card__badge">' + badgeText + '</span>' +
-            '<h4 class="' + routeClass + '">' + routeHtml + '</h4>' +
-            '<ul class="intercity-trip-card__meta">' +
-            pickupLine +
-            '<li><i class="fas fa-flag-checkered"></i>' + jsT('ic_dropoff', { location: escapeHtml(trip.dropoff_location) }) + '</li>' +
-            '<li><i class="fas fa-clock"></i>' + (when ? jsT('ic_departs', { when: when }) : jsT('ic_departs_flexible')) + '</li>' +
-            viaLine +
-            '</ul>' +
-            parcelLine +
-            '<div class="intercity-trip-card__footer">' +
-            '<span class="intercity-trip-card__price">' + price + ' RWF<small>' + jsT(isPrivate ? 'ic_per_car_suffix' : 'ic_per_seat_suffix') + '</small></span>' +
-            '<div class="intercity-trip-card__actions">' + viewCarBtnHtml + buttonHtml + '</div>' +
-            '</div></div></div>';
     }
 
     /** A booking can't claim more seats than this in one go, even when more are available (mirrors MAX_SEATS_PER_BOOKING server-side - the server still re-checks this, this is just so the picker doesn't offer more than it can accept). */
@@ -340,6 +371,23 @@
         var field = document.getElementById('intercity_fare_type');
         var chosen = options.find(function (f) { return f.value === field.value; });
         return chosen || options[0];
+    }
+
+    /** Both routes shown side by side as tappable pills instead of hidden
+     * inside a <select> the guest has to open first - picking one sets the
+     * (still-present, just visually hidden) select's value and fires its
+     * 'change' event, so price/dropoff auto-fill through the exact same
+     * path a native <select> change already does (see the delegated
+     * 'change' listener below). */
+    function renderFarePills(fareOptions, activeValue) {
+        var container = document.getElementById('intercity_fare_pills');
+        container.innerHTML = fareOptions.map(function (f) {
+            return '<button type="button" class="fare-toggle__pill' + (f.value === activeValue ? ' is-active' : '') +
+                '" data-fare-value="' + f.value + '">' +
+                '<span class="fare-toggle__route">' + escapeHtml(f.origin) + ' → ' + escapeHtml(f.destination) + '</span>' +
+                '<span class="fare-toggle__price">' + parseFloat(f.price).toLocaleString() + ' RWF/seat</span>' +
+                '</button>';
+        }).join('');
     }
 
     /** A via_destination fare boards at the trip's own via_stop_location
@@ -406,7 +454,7 @@
         }
     }
 
-    function openModal(tripId) {
+    function openModal(tripId, preferredFareType) {
         var trip = tripsById[tripId];
         if (!trip) return;
         var when = trip.departure_datetime ? formatWhen(new Date(trip.departure_datetime.replace(' ', 'T'))) : jsT('ic_departs_flexible');
@@ -453,6 +501,14 @@
                 ' - ' + parseFloat(f.price).toLocaleString() + ' RWF/seat</option>';
         }).join('');
         document.getElementById('intercity_fare_row').hidden = isPrivate || fareOptions.length < 2;
+        // Arrived here from a direct via-leg search result (see
+        // renderTimeOption()) - pre-select that fare instead of always
+        // defaulting to the trip's main route.
+        var initialFare = preferredFareType && fareOptions.some(function (f) { return f.value === preferredFareType; })
+            ? preferredFareType
+            : fareOptions[0].value;
+        fareSelect.value = initialFare;
+        renderFarePills(fareOptions, initialFare);
 
         updateIntercityTotal();
 
@@ -736,7 +792,7 @@
         var bookBtn = e.target.closest('.intercity-book-btn');
         if (bookBtn) {
             var card = bookBtn.closest('[data-trip-id]');
-            openModal(parseInt(card.dataset.tripId, 10));
+            openModal(parseInt(card.dataset.tripId, 10), card.dataset.fareType);
         }
         var viewCarBtn = e.target.closest('.intercity-view-car-btn');
         if (viewCarBtn) {
@@ -853,6 +909,27 @@
         updateIntercityTotal();
     });
 
+    document.addEventListener('change', function (e) {
+        if (e.target.id !== 'intercity_search_origin') return;
+        updateDestinationOptions();
+    });
+
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('#intercity_search_btn')) searchIntercityTrips();
+    });
+
+    document.addEventListener('click', function (e) {
+        var pill = e.target.closest('.fare-toggle__pill');
+        if (!pill) return;
+        var container = pill.parentElement;
+        Array.prototype.forEach.call(container.querySelectorAll('.fare-toggle__pill'), function (p) {
+            p.classList.toggle('is-active', p === pill);
+        });
+        var fareSelect = document.getElementById('intercity_fare_type');
+        fareSelect.value = pill.getAttribute('data-fare-value');
+        fareSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
     document.addEventListener('submit', function (e) {
         if (e.target.id !== 'intercity-booking-form') return;
         e.preventDefault();
@@ -915,6 +992,7 @@
                     // real translated message; anything without one (an
                     // unexpected 500, etc.) falls back to the generic text, since
                     // the backend's own raw message is never translated.
+                    console.error('intercity booking failed:', res.status, res.data);
                     var code = res.data && res.data.code;
                     var errTitle = jsT('ic_err_booking_title');
                     var errText = code && SAFELINE_I18N['ic_err_code_' + code]
@@ -947,11 +1025,15 @@
                 showToast(toastTitle, jsT('ic_toast_booked_text', { code: res.data.data.booking_code }));
                 loadTrips(0);
             })
-            .catch(function () {
+            .catch(function (e) {
                 submitBtn.disabled = false;
+                console.error('intercity booking network error:', e);
                 showBanner('error', jsT('ic_err_went_wrong_title'), jsT('ic_err_server_unreachable'));
             });
     });
 
-    document.addEventListener('DOMContentLoaded', function () { loadTrips(0); });
+    document.addEventListener('DOMContentLoaded', function () {
+        loadTrips(0);
+        loadRouteOptions();
+    });
 })();

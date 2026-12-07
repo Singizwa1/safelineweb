@@ -496,6 +496,96 @@ input:focus, textarea:focus, select:focus { border-color: var(--color-primary, #
 .fare-label { color: #1A2233; font-weight: 500; }
 .fare-value { color: #001832; font-weight: 700; }
 .fare-total { color: var(--color-primary, #63C51F); font-size: 18px; font-weight: 800; }
+.fare-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fare-toggle__pill {
+  flex: 1 1 auto;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(0, 24, 50, 0.12);
+  background: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.fare-toggle__pill .fare-toggle__route { display: block; font-size: 13px; font-weight: 700; color: #001832; }
+.fare-toggle__pill .fare-toggle__price { display: block; font-size: 12.5px; color: #1A2233; margin-top: 2px; }
+.fare-toggle__pill.is-active {
+  border-color: var(--color-primary, #63C51F);
+  background: rgba(99, 197, 31, 0.08);
+}
+.fare-toggle__pill.is-active .fare-toggle__price { color: var(--color-primary, #63C51F); font-weight: 700; }
+.intercity-search { max-width: 980px; margin: 0 auto; }
+.intercity-search .form-row { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: stretch; }
+.intercity-search .form-group-enhanced label { color: #fff; }
+.intercity-search__btn-group { display: flex; flex-direction: column; }
+.intercity-search__btn { flex: 1; width: 100%; white-space: nowrap; }
+.intercity-search__results {
+  margin-top: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+.intercity-search__hint { color: #1A2233; font-size: 14px; text-align: center; width: 100%; margin: 10px 0; }
+.intercity-time-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(0, 24, 50, 0.12);
+  background: #fff;
+  min-width: 160px;
+}
+.intercity-time-option__time { font-size: 18px; font-weight: 800; color: #001832; }
+.intercity-time-option__price { font-size: 13.5px; color: #1A2233; }
+.intercity-time-option__seats { font-size: 12.5px; color: var(--color-primary, #63C51F); font-weight: 600; }
+.intercity-time-option .intercity-book-btn { margin-top: 6px; }
+@media (max-width: 767px) {
+  .intercity-search .form-row { grid-template-columns: 1fr; }
+}
+
+/* Custom date picker for the search widget - a plain <input type="date">
+   can't grey out individual weekdays, which this needs to do (see
+   isDateSelectable() in home-intercity.js). */
+.intercity-date-field { position: relative; }
+.intercity-date-field input[readonly] { cursor: pointer; background: #fff; padding-right: 38px; }
+.intercity-date-field__icon {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #1A2233;
+  pointer-events: none;
+}
+.intercity-date-calendar {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 24, 50, 0.18);
+  padding: 14px;
+  width: 280px;
+}
+.intercity-date-calendar__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.intercity-date-calendar__head button { background: none; border: none; cursor: pointer; color: #001832; font-size: 16px; padding: 4px 8px; }
+.intercity-date-calendar__head button:disabled { opacity: .3; cursor: default; }
+.intercity-date-calendar__title { font-weight: 700; color: #001832; font-size: 14px; }
+.intercity-date-calendar__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.intercity-date-calendar__dow { text-align: center; font-size: 11px; color: #1A2233; font-weight: 600; padding-bottom: 4px; }
+.intercity-date-calendar__day { text-align: center; padding: 7px 0; border-radius: 8px; font-size: 13px; cursor: pointer; color: #001832; background: none; border: none; }
+.intercity-date-calendar__day:not(:disabled):not(.is-selected) { font-weight: 800; }
+.intercity-date-calendar__day:hover:not(:disabled):not(.is-selected) { background: rgba(0, 24, 50, 0.08); }
+.intercity-date-calendar__day.is-selected { background: var(--color-primary, #63C51F); color: #fff; font-weight: 700; }
+.intercity-date-calendar__day:disabled { color: #C6CCD4; cursor: not-allowed; font-weight: 400; }
 .booking-assurance {
   text-align: center;
   color: #1A2233;

@@ -153,7 +153,7 @@ $nav_items = [
 
 // Action Configuration
 $primary_cta_text = t('primary_cta_text');
-$primary_cta_link = "/#download-app";
+$primary_cta_link = "/#intercity";
 
 /* Cache-busting for CSS/JS/icon files: appends the file's own last-modified
  * time as ?v=, so editing a file changes its URL automatically the moment

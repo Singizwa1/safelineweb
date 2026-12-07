@@ -125,6 +125,24 @@ include __DIR__ . '/../includes/header.php';
             </div>
         </div>
 
+        <!-- "View Car" photo gallery - same shape as the Intercity pages'
+             own gallery, opened/populated by openRentalPhotoGallery() in
+             home-car-rental.js. -->
+        <div class="photo-gallery" id="rental-photo-gallery" aria-hidden="true" hidden>
+            <div class="photo-gallery__backdrop" data-rental-gallery-close></div>
+            <div class="photo-gallery__dialog" role="dialog" aria-modal="true">
+                <div class="photo-gallery__card">
+                    <button class="photo-gallery__close" type="button" aria-label="<?php te('ic_gallery_close'); ?>" data-rental-gallery-close>&times;</button>
+                    <button class="photo-gallery__arrow photo-gallery__arrow--prev" type="button" data-rental-gallery-step="-1" aria-label="<?php te('ic_gallery_prev'); ?>"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+                    <img class="photo-gallery__image" id="rental-photo-gallery-img" src="" alt="">
+                    <button class="photo-gallery__arrow photo-gallery__arrow--next" type="button" data-rental-gallery-step="1" aria-label="<?php te('ic_gallery_next'); ?>"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+                </div>
+                <div class="photo-gallery__footer">
+                    <div class="photo-gallery__dots" id="rental-photo-gallery-dots"></div>
+                </div>
+            </div>
+        </div>
+
         <script>
             // This page always renders the full catalogue - no first-3
             // teaser, no "View More" button (home-car-rental.js).

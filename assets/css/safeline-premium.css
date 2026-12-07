@@ -937,32 +937,18 @@ body.sl-ui .sl-gallery__empty { color: var(--hp-text-soft) !important; }
 /* 10. INTERCITY ------------------------------------------------------------ */
 body.sl-ui .intercity-one { background: var(--hp-bg) !important; }
 body.sl-ui .intercity-one__lead { color: var(--hp-text-soft) !important; text-wrap: balance; font-size: 15.5px; margin-bottom: 26px !important; }
-body.sl-ui #intercity-trip-list { justify-content: center; }
-body.sl-ui .intercity-trip-card {
+body.sl-ui .intercity-search__hint { color: var(--hp-text-soft) !important; }
+body.sl-ui .intercity-time-option {
     background: var(--hp-card) !important;
     border: 1px solid var(--hp-line);
     border-radius: var(--hp-radius) !important;
     box-shadow: var(--hp-card-shadow) !important;
-    transition: transform .45s var(--hp-ease), border-color .3s ease;
+    transition: transform .3s var(--hp-ease), border-color .3s ease;
     animation: hp-rise .7s var(--hp-ease) both;
 }
-body.sl-ui .intercity-trip-card:hover { transform: translateY(-4px); border-color: var(--hp-hover-line); }
-body.sl-ui .intercity-trip-card__route,
-body.sl-ui .intercity-trip-card__price { color: var(--hp-text) !important; }
-body.sl-ui .intercity-trip-card__meta,
-body.sl-ui .intercity-trip-card__price small { color: var(--hp-text-soft) !important; }
-body.sl-ui .intercity-trip-card__badge { background: var(--hp-accent-bg) !important; color: var(--hp-accent) !important; }
-body.sl-ui .intercity-trip-card__parcel {
-    background: rgba(99, 197, 31, .1) !important;
-    color: var(--hp-green) !important;
-    border: 1px solid rgba(99, 197, 31, .25);
-    border-radius: var(--hp-radius-sm) !important;
-    font-size: 12.5px;
-    font-weight: 600;
-    padding: 8px 10px;
-    display: block;
-}
-body.sl-ui .intercity-trip-card__parcel i { margin-right: 6px; }
+body.sl-ui .intercity-time-option:hover { transform: translateY(-4px); border-color: var(--hp-hover-line); }
+body.sl-ui .intercity-time-option__time { color: var(--hp-text) !important; }
+body.sl-ui .intercity-time-option__price { color: var(--hp-text-soft) !important; }
 
 /* 11. CAR RENTAL (rendered by home-car-rental.js) --------------------------- */
 body.sl-ui .car-rental-one { background: var(--hp-bg) !important; }
@@ -978,6 +964,10 @@ body.sl-ui .rental-card {
 }
 body.sl-ui .rental-card:hover { transform: translateY(-4px); border-color: var(--hp-hover-line); }
 body.sl-ui .rental-card__title { color: var(--hp-text) !important; }
+body.sl-ui .rental-card__description { color: var(--hp-text-soft) !important; }
+body.sl-ui .rental-card__specs { border-top-color: var(--hp-line) !important; color: var(--hp-text-soft) !important; }
+body.sl-ui .rental-card__spec i { color: var(--hp-accent, var(--color-primary)) !important; }
+body.sl-ui .rental-card__empty { color: var(--hp-text-soft) !important; }
 body.sl-ui .rental-card__modes { background: var(--hp-inset) !important; }
 body.sl-ui .rental-card__mode-btn { color: var(--hp-text-soft) !important; }
 body.sl-ui .rental-card__mode-btn.is-active { background: var(--hp-card) !important; color: var(--hp-text) !important; box-shadow: var(--hp-card-shadow) !important; }

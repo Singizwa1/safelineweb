@@ -51,7 +51,7 @@
             </div>
             <div class="sl-footer__bottom">
                 <div class="container sl-footer__bottom-inner">
-                    <p class="sl-footer__copy">&copy; <?php echo date('Y'); ?> <?php echo $brand_name; ?>. <?php te('footer_rights_reserved'); ?></p>
+                    <p class="sl-footer__copy">&copy; <?php echo date('Y'); ?> <?php echo $brand_name; ?>. <?php te('footer_rights_reserved'); ?> Powered by ITEC.</p>
                     <?php /* Socials render only once real profile URLs are set in
                               config.php ($social_links); placeholders are skipped. */ ?>
                     <div class="sl-footer__social">
